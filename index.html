@@ -9,7 +9,6 @@
     <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/extension/dataTool.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/echarts-wordcloud@2.1.0/dist/echarts-wordcloud.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
-    <!-- 增强版 CSV 工具 -->
     <script>
         window.loadCSV = function(url) {
             return new Promise((resolve, reject) => {
@@ -584,34 +583,38 @@
                 series: [{ type: "heatmap", coordinateSystem: "calendar", data: chartData }]
             };
             chart.setOption(option);
-            function updatePeakBoxes() {
+            // 提取标注框更新逻辑，接受一个目标图表实例（默认为当前 chart）
+            function updatePeakBoxes(targetChart) {
+                const theChart = targetChart || chart;
                 try {
-                    const monday = chart.convertToPixel({ calendarIndex: 0 }, "2000-01-03");
-                    const nextMonday = chart.convertToPixel({ calendarIndex: 0 }, "2000-01-10");
-                    const tuesday = chart.convertToPixel({ calendarIndex: 0 }, "2000-01-04");
-                    const sunday = chart.convertToPixel({ calendarIndex: 0 }, "2000-01-09");
+                    const monday = theChart.convertToPixel({ calendarIndex: 0 }, "2000-01-03");
+                    const nextMonday = theChart.convertToPixel({ calendarIndex: 0 }, "2000-01-10");
+                    const tuesday = theChart.convertToPixel({ calendarIndex: 0 }, "2000-01-04");
+                    const sunday = theChart.convertToPixel({ calendarIndex: 0 }, "2000-01-09");
                     const cellW = Math.abs(nextMonday[0] - monday[0]);
                     const cellH = Math.abs(tuesday[1] - monday[1]);
                     const calendarY = monday[1] - cellH / 2;
                     const calendarH = (sunday[1] - monday[1]) + cellH;
                     function rangeBox(id, startDate, endDate, color, label) {
-                        const start = chart.convertToPixel({ calendarIndex: 0 }, startDate);
-                        const end = chart.convertToPixel({ calendarIndex: 0 }, endDate);
+                        const start = theChart.convertToPixel({ calendarIndex: 0 }, startDate);
+                        const end = theChart.convertToPixel({ calendarIndex: 0 }, endDate);
                         const x = start[0] - cellW / 2;
                         const width = end[0] - start[0] + cellW;
                         return [ { id: id + "-rect", type: "rect", z: 100, silent: true, shape: { x, y: calendarY, width, height: calendarH, r: 6 }, style: { fill: color.replace("1)", "0.055)"), stroke: color, lineWidth: 2, lineDash: [7,4], shadowBlur: 6, shadowColor: color.replace("1)", "0.18)") } }, { id: id + "-label", type: "text", z: 101, silent: true, x: x + 6, y: calendarY + 6, style: { text: label, fill: color, font: "600 12px 'Microsoft YaHei', sans-serif", backgroundColor: "rgba(255,255,255,0.82)", padding: [2,6], borderRadius: 4 } } ];
                     }
-                    chart.setOption({ graphic: [ ...rangeBox("summer-peak","2000-05-01","2000-07-31","rgba(245,158,11,1)","5-7月高峰期"), ...rangeBox("winter-peak","2000-11-01","2000-12-31","rgba(124,58,237,1)","11-12月高峰期") ] });
+                    theChart.setOption({ graphic: [ ...rangeBox("summer-peak","2000-05-01","2000-07-31","rgba(245,158,11,1)","5-7月高峰期"), ...rangeBox("winter-peak","2000-11-01","2000-12-31","rgba(124,58,237,1)","11-12月高峰期") ] });
                 } catch(e) { console.warn("高峰档期框选绘制失败", e); }
             }
             updatePeakBoxes();
-            chart.on("finished", updatePeakBoxes);
+            chart.on("finished", function() { updatePeakBoxes(); });
+            // 将更新函数挂载到图表实例上，供模态框调用
+            chart._updatePeakBoxes = updatePeakBoxes;
             return chart;
         }
 
         async function initBusinessDashboard() {
             try {
-                const csvData = await window.loadCSV("./tmdb_5000_movies.csv");
+                const csvData = await window.loadCSV("./data/tmdb_5000_movies.csv");
                 if (!csvData || !csvData.length) { console.warn("商业数据加载为空"); return; }
                 renderScatterChart(csvData, "chart-scatter");
                 renderHistogram(csvData, "chart-histogram");
@@ -623,13 +626,11 @@
         initBusinessDashboard();
     })();
 
-    // ======================= 模块二：口碑成功分析（动态加载，替换为 part2 风格） =======================
+    // ======================= 模块二：口碑成功分析 =======================
     (function() {
-        // 评分区间定义（与 part2 完全一致）
-        const RATING_BINS = ["3.0-3.3", "3.3-3.6", "3.6-3.9", "3.9-4.2", "4.2-4.4", "4.4-4.7", "4.7-5.0", "5.0-5.3", "5.3-5.6", "5.6-5.9", "5.9-6.2", "6.2-6.5", "6.5-6.8", "6.8-7.1", "7.1-7.3", "7.3-7.6", "7.6-7.9", "7.9-8.2", "8.2-8.5"];
-        const BIN_EDGES = [3.0, 3.3, 3.6, 3.9, 4.2, 4.4, 4.7, 5.0, 5.3, 5.6, 5.9, 6.2, 6.5, 6.8, 7.1, 7.3, 7.6, 7.9, 8.2, 8.5];
-        // 关注的10种电影类型
-        const GENRE_LIST = ["Drama", "Comedy", "Thriller", "Action", "Adventure", "Crime", "Romance", "Science Fiction", "Fantasy"];
+        const RATING_BINS = ["3.0-3.3","3.3-3.6","3.6-3.9","3.9-4.2","4.2-4.4","4.4-4.7","4.7-5.0","5.0-5.3","5.3-5.6","5.6-5.9","5.9-6.2","6.2-6.5","6.5-6.8","6.8-7.1","7.1-7.3","7.3-7.6","7.6-7.9","7.9-8.2","8.2-8.5"];
+        const BIN_EDGES = [3.0,3.3,3.6,3.9,4.2,4.4,4.7,5.0,5.3,5.6,5.9,6.2,6.5,6.8,7.1,7.3,7.6,7.9,8.2,8.5];
+        const GENRE_LIST = ["Drama","Comedy","Thriller","Action","Adventure","Crime","Romance","Science Fiction","Fantasy"];
 
         function parseGenres(genreStr) {
             if (!genreStr) return [];
@@ -661,13 +662,12 @@
 
         async function loadReputationCharts() {
             try {
-                const response = await fetch('./cleaned_movies.csv');
+                const response = await fetch('./data/cleaned_movies.csv');
                 if (!response.ok) throw new Error(`HTTP ${response.status}`);
                 const csvText = await response.text();
                 const result = Papa.parse(csvText, { header: true, dynamicTyping: true, skipEmptyLines: true });
-                const rawData = result.data;
                 const movies = [];
-                for (const row of rawData) {
+                for (const row of result.data) {
                     let rating = row['imdb_rating'];
                     if (rating === undefined || rating === null || rating === '') continue;
                     rating = parseFloat(rating);
@@ -677,30 +677,25 @@
                     movies.push({ imdb_rating: rating, genres: genresList });
                 }
                 if (movies.length === 0) throw new Error("无有效评分数据");
-
-                // 1. 评分分布直方图
                 const allRatings = movies.map(m => m.imdb_rating);
                 const histCounts = computeRatingHistogram(allRatings, BIN_EDGES);
                 const chart1 = echarts.init(document.getElementById('ratingHistogram'));
                 chart1.setOption({
                     color: ["#FFB7B2"],
-                    title: { text: '评分分布 (IMDb)', subtext: `总影片数：${movies.length} 部`, left: 'center', top: 0, textStyle: { color: '#eef2ff', fontSize: 14 }, subtextStyle: { color: '#94a3b8' } },
-                    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: params => `评分区间: ${params[0].name}<br/>影片数量: ${params[0].value} 部` },
-                    grid: { top: 70, bottom: 30, left: 60, right: 30, containLabel: true, borderWidth: 0 },
-                    xAxis: { type: 'category', data: RATING_BINS, name: '评分', nameLocation: 'middle', nameGap: 35, axisLabel: { rotate: 45, interval: 0, fontSize: 10, color: '#b9c8f0' }, axisLine: { lineStyle: { color: '#4b6e8a' } } },
-                    yAxis: { type: 'value', name: '影片数量', nameLocation: 'middle', nameGap: 45, axisLabel: { color: '#b9c8f0' }, splitLine: { lineStyle: { color: 'rgba(255,255,255,0.08)' } } },
-                    series: [{ type: 'bar', data: histCounts, barWidth: '70%', itemStyle: { borderRadius: [6,6,0,0], shadowBlur: 10 }, label: { show: true, position: 'top', fontSize: 11, color: '#eef2ff' } }]
+                    title: { text: '评分分布 (IMDb)', subtext: `总影片数：${movies.length} 部`, left: 'center', top: 0, textStyle: { color: '#eef2ff' }, subtextStyle: { color: '#94a3b8' } },
+                    tooltip: { trigger: 'axis' },
+                    grid: { top: 70, bottom: 30, left: 60, right: 30 },
+                    xAxis: { type: 'category', data: RATING_BINS, name: '评分', axisLabel: { rotate: 45, color: '#b9c8f0' } },
+                    yAxis: { type: 'value', name: '影片数量' },
+                    series: [{ type: 'bar', data: histCounts, itemStyle: { borderRadius: [6,6,0,0] }, label: { show: true, position: 'top' } }]
                 });
-
-                // 2. 类型平均评分（横向条形图）
                 const genreAvgStats = new Map();
                 GENRE_LIST.forEach(g => genreAvgStats.set(g, { sum: 0, cnt: 0 }));
                 for (let movie of movies) {
-                    const score = movie.imdb_rating;
                     for (let g of movie.genres) {
                         if (genreAvgStats.has(g)) {
                             const stat = genreAvgStats.get(g);
-                            stat.sum += score;
+                            stat.sum += movie.imdb_rating;
                             stat.cnt += 1;
                         }
                     }
@@ -712,29 +707,27 @@
                 const chart2 = echarts.init(document.getElementById('genreAvgRating'));
                 chart2.setOption({
                     color: ["#B5EAD7"],
-                    title: { text: '各类型电影平均评分', subtext: '仅展示 Top 9 高频类型', left: 'center', top: 0, textStyle: { color: '#eef2ff' }, subtextStyle: { color: '#94a3b8' } },
-                    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: params => `类型: ${params[0].name}<br/>平均评分: ${params[0].value.toFixed(2)} 分` },
-                    grid: { top: 70, bottom: 20, left: 100, right: 30, containLabel: true, borderWidth: 0 },
-                    xAxis: { type: 'value', name: '平均评分', min: 5.5, max: 7.8, axisLabel: { formatter: v => v + ' 分', color: '#b9c8f0' }, splitLine: { lineStyle: { color: 'rgba(255,255,255,0.08)' } } },
-                    yAxis: { type: 'category', data: GENRE_LIST, name: '电影类型', nameLocation: 'middle', nameGap: 70, axisLabel: { fontSize: 11, fontWeight: 'bold', color: '#cbd5e6' }, axisLine: { lineStyle: { color: '#4b6e8a' } } },
-                    series: [{ type: 'bar', data: avgScores, itemStyle: { borderRadius: [0,6,6,0], shadowBlur: 8 }, label: { show: true, position: 'right', formatter: p => p.value.toFixed(2) + ' 分', fontWeight: 'bold', fontSize: 11, color: '#eef2ff' } }]
+                    title: { text: '各类型电影平均评分', left: 'center', top: 0 },
+                    tooltip: { trigger: 'axis' },
+                    grid: { top: 70, left: 100 },
+                    xAxis: { type: 'value', name: '平均评分', min: 5.5, max: 7.8 },
+                    yAxis: { type: 'category', data: GENRE_LIST, name: '电影类型' },
+                    series: [{ type: 'bar', data: avgScores, label: { show: true, position: 'right', formatter: p => p.value.toFixed(2) + ' 分' } }]
                 });
-
                 window.addEventListener('resize', () => { chart1.resize(); chart2.resize(); });
-            } catch (err) {
+            } catch(err) {
                 console.error("口碑模块加载失败:", err);
-                const errorMsg = `⚠️ 读取 cleaned_movies.csv 失败：${err.message}<br>请确认文件存在且包含列: imdb_rating, genre`;
-                document.getElementById('ratingHistogram').innerHTML = `<div style="color:#c0392b; text-align:center; padding-top:120px;">${errorMsg}</div>`;
-                document.getElementById('genreAvgRating').innerHTML = `<div style="color:#c0392b; text-align:center; padding-top:120px;">${errorMsg}</div>`;
+                document.getElementById('ratingHistogram').innerHTML = `<div style="color:#c0392b; text-align:center; padding-top:120px;">⚠️ 加载失败</div>`;
+                document.getElementById('genreAvgRating').innerHTML = `<div style="color:#c0392b; text-align:center; padding-top:120px;">⚠️ 加载失败</div>`;
             }
         }
         loadReputationCharts();
     })();
 
-    // ======================= 模块三：商业 & 口碑关系（带双向联动高亮） =======================
+    // ======================= 模块三：商业 & 口碑关系（联动 + Tooltip 展示） =======================
     (function() {
         function loadAndRenderRelation() {
-            fetch('./movie_industry_analysis.csv')
+            fetch('./data/movie_industry_analysis.csv')
                 .then(response => {
                     if (!response.ok) throw new Error(`HTTP ${response.status}`);
                     return response.text();
@@ -776,12 +769,8 @@
             });
             const total = Math.max(rawScatterData.length, 1);
             let currentActiveCategory = null;
-
-            // 建立散点图标题 → 数据索引映射
             const scatterTitleToIndex = new Map();
-            rawScatterData.forEach((item, idx) => {
-                if (item.title) scatterTitleToIndex.set(item.title, idx);
-            });
+            rawScatterData.forEach((item, idx) => { if (item.title) scatterTitleToIndex.set(item.title, idx); });
 
             function buildScatterData(activeCategory = null) {
                 return rawScatterData.map(item => {
@@ -800,7 +789,7 @@
             function renderScatter(activeCategory = null) {
                 scatter.setOption({
                     backgroundColor: 'transparent',
-                    title: { text: '评分 × 票房关系分析', subtext: '悬停任意影片 → 年代矩阵图中高亮对应电影', left: 'center', top: 8, textStyle: { fontSize: 18, fontWeight: 700, color: '#eef2ff' }, subtextStyle: { fontSize: 12, color: '#94a3b8' } },
+                    title: { text: '评分 × 票房关系分析', subtext: '悬停任意影片 → 年代矩阵图中高亮并显示 Tooltip', left: 'center', top: 8, textStyle: { fontSize: 18, fontWeight: 700, color: '#eef2ff' }, subtextStyle: { fontSize: 12, color: '#94a3b8' } },
                     tooltip: { show: true, trigger: 'item', triggerOn: 'mousemove', confine: true, appendToBody: true, backgroundColor: 'rgba(30,35,55,0.96)', borderColor: '#5f7faf', borderWidth: 1, textStyle: { color: '#eef2ff' }, formatter(params) { if (!params.data) return ''; return `<div><strong>${params.data.title}</strong><br/>类型：${params.data.category}<br/>评分：${params.data.value[0].toFixed(2)}<br/>票房(Log)：${params.data.value[1].toFixed(2)}</div>`; } },
                     grid: { left: '10%', right: '26%', top: '18%', bottom: '13%' },
                     xAxis: { type: 'value', min: 0, max: 10, name: '评分', nameLocation: 'middle', nameGap: 36, axisLabel: { color: '#b9c8f0' }, splitLine: { lineStyle: { color: 'rgba(255,255,255,0.08)' } }, axisLine: { lineStyle: { color: '#5f7faf' } } },
@@ -811,8 +800,6 @@
             }
             function updateActiveCategory(activeCategory) { if (activeCategory === currentActiveCategory) return; currentActiveCategory = activeCategory; renderScatter(activeCategory); }
             renderScatter(null);
-
-            // 散点图：保留原有的象限高亮（悬停时高亮整个类别）
             scatter.off('mouseover'); scatter.off('mouseout'); scatter.off('globalout');
             scatter.on('mouseover', { seriesIndex: 0 }, function (params) { if (params.data) updateActiveCategory(params.data.category); });
             scatter.on('mouseout', { seriesIndex: 0 }, function () { updateActiveCategory(null); });
@@ -841,12 +828,8 @@
                 const jitterY = row * 0.045 + (Math.random() - 0.5) * 0.035;
                 return { value: [xIndex + jitterX, yIndex + jitterY, movie.revenue], title: movie.title, year: movie.year, decade: movie.decade, rating: movie.rating, revenue: movie.revenue, ratingRange: ratingBins[xIndex].name, isHighRevenue: movie.revenue >= HIGH_REVENUE_LINE, itemStyle: { color: getRevenueColor(movie.revenue), opacity: movie.revenue >= HIGH_REVENUE_LINE ? 0.72 : 0.26 } };
             }).filter(Boolean);
-
-            // 建立矩阵图标题 → 数据索引映射
             const matrixTitleToIndex = new Map();
-            matrixData.forEach((item, idx) => {
-                if (item.title) matrixTitleToIndex.set(item.title, idx);
-            });
+            matrixData.forEach((item, idx) => { if (item.title) matrixTitleToIndex.set(item.title, idx); });
 
             const countLabelData = [];
             ratingBins.forEach((r, xIndex) => { decades.forEach((d, yIndex) => { const count = validMovies.filter(movie => getRatingIndex(movie.rating) === xIndex && movie.decade === d).length; if (count > 0) countLabelData.push({ value: [xIndex + 0.34, yIndex + 0.32], count }); }); });
@@ -866,30 +849,32 @@
                     { type: 'rect', right: 6, top: 92, shape: { width: 120, height: 140, r: 10 }, style: { fill: 'rgba(15,25,45,0.85)', stroke: '#2f405f' } },
                     { type: 'text', right: 30, top: 108, style: { text: `读图方式\n横轴：评分区间\n纵轴：年代\n点大小：票房规模\n颜色：票房等级\n数字：区间数量`, font: '11px', fill: '#b9c8f0', lineHeight: 18 } },
                     { type: 'rect', right: 6, bottom: 105, shape: { width: 110, height: 140, r: 10 }, style: { fill: 'rgba(15,25,45,0.85)', stroke: '#2f405f' } },
-                    { type: 'text', right: 30, bottom: 124, style: { text: `颜色说明\n深蓝：低票房\n蓝色：中低票房\n青色：中票房\n黄绿：高票房\n金黄：超高票房`, font: '11px', fill: '#b9c8f0', lineHeight: 18 } }
+                    { type: 'text', right: 30, bottom: 124, style: { text: `颜色说明\n深蓝黑：低票房\n中蓝：中低票房\n翠绿：中票房\n橙黄：高票房\n亮橙：超高票房\n深红：极高票房`, font: '11px', fill: '#b9c8f0', lineHeight: 18 } }
                 ]
             });
 
-            // ========== 3. 双向联动高亮逻辑 ==========
-            let lastHighlightedTitle = null;   // 记录当前在另一个图中高亮的电影标题
+            // ========== 3. 双向联动（高亮 + Tooltip 展示） ==========
+            let lastHighlightedTitle = null;
 
-            // 高亮辅助函数：在目标图表中高亮对应点（并清除之前的高亮）
             function highlightInChart(targetChart, title, titleToIndexMap) {
                 if (!targetChart) return;
-                // 先清除当前高亮（如果有）
+                // 清除上一个高亮
                 if (lastHighlightedTitle && lastHighlightedTitle !== title) {
                     const oldIdx = titleToIndexMap.get(lastHighlightedTitle);
                     if (oldIdx !== undefined) {
                         targetChart.dispatchAction({ type: 'downplay', seriesIndex: 0, dataIndex: oldIdx });
+                        targetChart.dispatchAction({ type: 'hideTip' });
                     }
                 }
                 const idx = titleToIndexMap.get(title);
                 if (idx !== undefined) {
                     targetChart.dispatchAction({ type: 'highlight', seriesIndex: 0, dataIndex: idx });
+                    // 触发 Tooltip 显示（类似热力图悬停效果）
+                    targetChart.dispatchAction({ type: 'showTip', seriesIndex: 0, dataIndex: idx });
                     lastHighlightedTitle = title;
                 } else {
-                    // 如果找不到对应点，清除所有高亮
                     targetChart.dispatchAction({ type: 'downplay', seriesIndex: 0 });
+                    targetChart.dispatchAction({ type: 'hideTip' });
                     lastHighlightedTitle = null;
                 }
             }
@@ -897,12 +882,13 @@
             function clearHighlightInChart(targetChart) {
                 if (targetChart) {
                     targetChart.dispatchAction({ type: 'downplay', seriesIndex: 0 });
+                    targetChart.dispatchAction({ type: 'hideTip' });
                 }
                 lastHighlightedTitle = null;
             }
 
             // 散点图 → 矩阵图联动
-            scatter.off('mouseover_scatter2matrix'); // 避免重复绑定
+            scatter.off('mouseover_scatter2matrix');
             scatter.on('mouseover', { seriesIndex: 0 }, function(params) {
                 if (params.data && params.data.title) {
                     highlightInChart(matrixChart, params.data.title, matrixTitleToIndex);
@@ -915,7 +901,7 @@
                 clearHighlightInChart(matrixChart);
             });
 
-            // 矩阵图 → 散点图联动（注意排除区间数量系列）
+            // 矩阵图 → 散点图联动
             matrixChart.off('mouseover_matrix2scatter');
             matrixChart.on('mouseover', { seriesIndex: 0 }, function(params) {
                 if (params.data && params.data.title) {
@@ -929,7 +915,7 @@
                 clearHighlightInChart(scatter);
             });
 
-            // ========== 4. 热力图（保持不变） ==========
+            // ========== 4. 热力图（不变） ==========
             const heatmap = echarts.init(document.getElementById('heatmapChart'));
             const xBins = 24, yBins = 14;
             const processed = data.map(d => { const rating = Number(d.vote_average); const pop = Math.max(Number(d.popularity) || 0, 0); return { rating, logPop: Math.log1p(pop) }; }).filter(d => !isNaN(d.rating) && !isNaN(d.logPop));
@@ -951,13 +937,12 @@
                 series: [{ type: 'heatmap', data: hData, label: { show: false }, itemStyle: { borderColor: 'rgba(255,255,255,0.1)', borderWidth: 0.5 }, emphasis: { itemStyle: { borderColor: '#ffffff', borderWidth: 1 } } }]
             });
 
-            // 窗口尺寸自适应
             window.addEventListener('resize', () => { scatter.resize(); matrixChart.resize(); heatmap.resize(); });
         }
         loadAndRenderRelation();
     })();
 
-    // ======================= 全局点击放大模态框逻辑 =======================
+    // ======================= 全局点击放大模态框逻辑（热力图标注框自适应） =======================
     (function() {
         const modal = document.getElementById('modal');
         const modalChartContainer = document.getElementById('modal-chart');
@@ -977,10 +962,23 @@
             newChart.setOption(option, true);
             currentChart = newChart;
             currentOption = option;
+
+            if (typeof chart._updatePeakBoxes === 'function') {
+                setTimeout(() => {
+                    chart._updatePeakBoxes(newChart);
+                }, 100);
+                newChart.on('finished', function() {
+                    chart._updatePeakBoxes(newChart);
+                });
+            }
+
             setTimeout(() => newChart.resize(), 100);
             window.addEventListener('resize', function onResize() {
                 if (modal.style.display === 'flex' && currentChart) {
                     currentChart.resize();
+                    if (typeof chart._updatePeakBoxes === 'function') {
+                        chart._updatePeakBoxes(currentChart);
+                    }
                 }
             });
         }
