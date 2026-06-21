@@ -614,7 +614,7 @@
 
         async function initBusinessDashboard() {
             try {
-                const csvData = await window.loadCSV("./data/tmdb_5000_movies.csv");
+                const csvData = await window.loadCSV("./tmdb_5000_movies.csv");
                 if (!csvData || !csvData.length) { console.warn("商业数据加载为空"); return; }
                 renderScatterChart(csvData, "chart-scatter");
                 renderHistogram(csvData, "chart-histogram");
@@ -662,7 +662,7 @@
 
         async function loadReputationCharts() {
             try {
-                const response = await fetch('./data/cleaned_movies.csv');
+                const response = await fetch('./cleaned_movies.csv');
                 if (!response.ok) throw new Error(`HTTP ${response.status}`);
                 const csvText = await response.text();
                 const result = Papa.parse(csvText, { header: true, dynamicTyping: true, skipEmptyLines: true });
@@ -727,7 +727,7 @@
     // ======================= 模块三：商业 & 口碑关系（联动 + Tooltip 展示） =======================
     (function() {
         function loadAndRenderRelation() {
-            fetch('./data/movie_industry_analysis.csv')
+            fetch('./movie_industry_analysis.csv')
                 .then(response => {
                     if (!response.ok) throw new Error(`HTTP ${response.status}`);
                     return response.text();
